@@ -5,7 +5,7 @@ O Claude Code vem configurado de fábrica para conversar com programadores. Ele 
 Quem não programa não sabe que essas coisas existem, então nunca pede. Este pacote resolve os dois lados do problema com dois arquivos de texto:
 
 - **Estilo de comunicação** (`linguagem-simples.md`): o Claude passa a explicar em linguagem do dia a dia, sem jargão, dizendo o que mudou na prática e não que código mudou.
-- **Diretrizes** (`CLAUDE.md`): o Claude passa a seguir as boas práticas de engenharia sozinho, sem que você peça, como um engenheiro de software faria. Ele vira a sua equipe de desenvolvimento, e você é o chefe.
+- **Diretrizes** (`plugins/fabrica-de-asas/rules/`): o Claude passa a seguir as boas práticas de engenharia sozinho, sem que você peça, como um engenheiro de software faria. Ele vira a sua equipe de desenvolvimento, e você é o chefe.
 
 ## Para quem é
 
@@ -79,13 +79,13 @@ No começo de cada conversa, o plugin copia as preferências para `~/.claude/rul
 ## Instalação manual (sem plugin)
 
 ```
-pt-BR/CLAUDE.md               diretrizes de engenharia
-pt-BR/linguagem-simples.md    estilo de comunicação
+plugins/fabrica-de-asas/rules/   diretrizes de engenharia, um arquivo por assunto
+pt-BR/linguagem-simples.md       estilo de comunicação
 ```
 
-Do jeito manual, as atualizações não chegam sozinhas.
+As diretrizes existem num lugar só, a pasta `rules`: o plugin e a instalação manual usam os mesmos arquivos. Do jeito manual, as atualizações não chegam sozinhas, e as skills (versões, planejar, preferências) ficam de fora.
 
-Os dois arquivos vão para a sua pasta pessoal do Claude, e por isso valem para todos os seus projetos. `~` é a sua pasta de usuário:
+Tudo vai para a sua pasta pessoal do Claude, e por isso valem para todos os seus projetos. `~` é a sua pasta de usuário:
 
 | Sistema | Pasta |
 | --- | --- |
@@ -109,7 +109,9 @@ Vale a partir da próxima sessão (ou depois de `/clear`).
 
 ### 2. Diretrizes
 
-Copie `CLAUDE.md` para `~/.claude/CLAUDE.md`. Se você já tem um `CLAUDE.md` ali, acrescente o conteúdo ao que já existe em vez de substituir.
+Copie os arquivos de `plugins/fabrica-de-asas/rules/` para `~/.claude/rules/fabrica-de-asas/` (crie a pasta se precisar), **menos** o `00-sobre-estas-preferencias.md`: ele só serve para o plugin e, sem o plugin, manda o Claude ignorar a pasta. O Claude Code lê essa pasta sozinho em toda conversa.
+
+Para mudar uma regra, não edite esses arquivos: escreva a sua exceção no seu `~/.claude/CLAUDE.md`, que vale mais. Assim a versão nova das regras pode ser copiada por cima sem perder o que é seu.
 
 ## A armadilha que quase todo mundo cai
 

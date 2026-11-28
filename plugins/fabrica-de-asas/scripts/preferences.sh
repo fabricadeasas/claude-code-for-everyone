@@ -12,6 +12,10 @@
 #                 auto   copies every new version as soon as the plugin brings it
 #                 ask    keeps the accepted version and asks the student at session start
 #                 manual keeps the accepted version until the student asks to update
+#   disabled    = space-separated rule codes (the two-digit file prefix, e.g. "10 50")
+#                 that are never copied. A snapshot of each disabled rule, as it was
+#                 when it was turned off, lives in ${CLAUDE_PLUGIN_DATA}/disabled/ so a
+#                 later plugin version that changes it can be reported and diffed.
 #
 # Usage:
 #   preferences.sh session-start          SessionStart hook: sync and print the hook JSON
@@ -20,6 +24,10 @@
 #   preferences.sh apply                  install the version the plugin brings now
 #   preferences.sh decline                do not ask again about the version the plugin brings now
 #   preferences.sh on | off               turn this plugin's preferences on or off
+#   preferences.sh disable <code>...      stop copying the given rules (e.g. disable 10 50)
+#   preferences.sh enable <code>...       copy the given rules again
+#   preferences.sh rules                  list the rule codes, files and whether each is on
+#   preferences.sh disabled-ack           the person was told a disabled rule changed; stop reporting it
 #   preferences.sh updates <mode>         auto | ask | manual
 #
 # Rules written by this script take effect in the NEXT session: Claude Code
@@ -60,6 +68,7 @@ TARGET_DIR="$CONFIG_HOME/rules/$PLUGIN_NAME"
 # Fallback matches the data folder Claude Code creates for <plugin>@fabricadeasas.
 DATA_DIR="$(to_unix_path "${CLAUDE_PLUGIN_DATA:-$CONFIG_HOME/plugins/data/$PLUGIN_NAME-fabricadeasas}")"
 CONFIG_FILE="$DATA_DIR/config"
+SNAPSHOT_DIR="$DATA_DIR/disabled"
 
 MARKER="$(printf '%s' "$PLUGIN_NAME" | tr 'a-z-' 'A-Z_')_ATIVO"
 SKILL="$PLUGIN_NAME:preferencias"
@@ -72,6 +81,9 @@ PREFERENCES="on"
 UPDATES="auto"
 INSTALLED=""
 DECLINED=""
+DISABLED=""
+# Fingerprint of the rules folder as this script last wrote it (used to spot hand edits).
+INSTALLED_TARGET=""
 
 load_config() {
     [ -f "$CONFIG_FILE" ] || return 0
@@ -83,14 +95,16 @@ load_config() {
             updates) UPDATES="$value" ;;
             installed) INSTALLED="$value" ;;
             declined) DECLINED="$value" ;;
+            disabled) DISABLED="$value" ;;
+            installed_target) INSTALLED_TARGET="$value" ;;
         esac
     done < "$CONFIG_FILE"
 }
 
 save_config() {
     mkdir -p "$DATA_DIR" || return 1
-    printf 'preferences=%s\nupdates=%s\ninstalled=%s\ndeclined=%s\n' \
-        "$PREFERENCES" "$UPDATES" "$INSTALLED" "$DECLINED" > "$CONFIG_FILE.tmp" &&
+    printf 'preferences=%s\nupdates=%s\ninstalled=%s\ndeclined=%s\ndisabled=%s\ninstalled_target=%s\n' \
+        "$PREFERENCES" "$UPDATES" "$INSTALLED" "$DECLINED" "$DISABLED" "$INSTALLED_TARGET" > "$CONFIG_FILE.tmp" &&
         mv -f "$CONFIG_FILE.tmp" "$CONFIG_FILE"
 }
 
@@ -109,6 +123,50 @@ rules_hash() {
     done | cksum | cut -d' ' -f1
 }
 
+# Path of the rule whose file name starts with code $1 inside folder $2; fails if there is none.
+rule_file() {
+    local file
+    for file in "$2/$1"-*.md; do
+        [ -f "$file" ] && { printf '%s' "$file"; return 0; }
+    done
+    return 1
+}
+
+is_disabled() {
+    case " $DISABLED " in *" $1 "*) return 0 ;; esac
+    return 1
+}
+
+# Deletes the file of rule $1 from folder $2, if there is one.
+remove_rule_file() {
+    local file
+    file="$(rule_file "${1:?}" "${2:?}")" || return 0
+    rm -f -- "$file"
+}
+
+# Codes of disabled rules that the plugin changed (or removed) since they were turned off.
+disabled_changes() {
+    local code source snapshot changed=""
+    for code in $DISABLED; do
+        snapshot="$(rule_file "$code" "$SNAPSHOT_DIR")" || snapshot=""
+        if ! source="$(rule_file "$code" "$SOURCE_DIR")"; then
+            changed="$changed $code"
+        elif [ -z "$snapshot" ] || ! diff -q --strip-trailing-cr "$snapshot" "$source" >/dev/null 2>&1; then
+            changed="$changed $code"
+        fi
+    done
+    printf '%s' "${changed# }"
+}
+
+# Records the plugin's current text of disabled rule $1 as the reference for later changes.
+snapshot_rule() {
+    local source
+    mkdir -p "$SNAPSHOT_DIR" || return 1
+    remove_rule_file "$1" "$SNAPSHOT_DIR"
+    source="$(rule_file "$1" "$SOURCE_DIR")" || return 0
+    cp "$source" "$SNAPSHOT_DIR/"
+}
+
 # Refuses to touch anything that is not our own folder.
 assert_safe_target() {
     printf '%s' "$PLUGIN_NAME" | grep -Eq '^[a-z0-9]+(-[a-z0-9]+)*$' ||
@@ -123,13 +181,18 @@ assert_safe_target() {
 install_rules() {
     assert_safe_target || return 1
     [ -d "$SOURCE_DIR" ] || { echo "Plugin rules not found in $SOURCE_DIR" >&2; return 1; }
-    local staging="$TARGET_DIR.staging"
+    local staging="$TARGET_DIR.staging" file name
     rm -rf "$staging"
-    mkdir -p "$staging" &&
-        cp "$SOURCE_DIR"/*.md "$staging"/ &&
-        rm -rf "$TARGET_DIR" &&
-        mv "$staging" "$TARGET_DIR" || return 1
+    mkdir -p "$staging" || return 1
+    for file in "$SOURCE_DIR"/*.md; do
+        [ -f "$file" ] || continue
+        name="${file##*/}"
+        is_disabled "${name%%-*}" && continue
+        cp "$file" "$staging"/ || return 1
+    done
+    rm -rf "$TARGET_DIR" && mv "$staging" "$TARGET_DIR" || return 1
     INSTALLED="$(rules_hash "$SOURCE_DIR")"
+    INSTALLED_TARGET="$(rules_hash "$TARGET_DIR")"
     DECLINED=""
     save_config
 }
@@ -138,6 +201,7 @@ remove_rules() {
     assert_safe_target || return 1
     rm -rf "$TARGET_DIR" "$TARGET_DIR.staging"
     INSTALLED=""
+    INSTALLED_TARGET=""
     save_config
 }
 
@@ -155,9 +219,16 @@ json_escape() {
     printf '%s' "$s"
 }
 
+# Appended to every SessionStart message (set by session_start).
+EXTRA_CONTEXT=""
+EXTRA_NOTICE=""
+
 # $1 = context for Claude, $2 = optional notice shown to the student.
 emit() {
-    local context="$1" notice="${2:-}"
+    local context="$1$EXTRA_CONTEXT" notice="${2:-}"
+    if [ -n "$EXTRA_NOTICE" ]; then
+        notice="${notice:+$notice }$EXTRA_NOTICE"
+    fi
     printf '{'
     if [ -n "$notice" ]; then
         printf '"systemMessage":"%s",' "$(json_escape "$notice")"
@@ -180,8 +251,17 @@ session_start() {
         return
     fi
 
-    local available
+    local available changed code
     available="$(rules_hash "$SOURCE_DIR")"
+
+    if [ -n "$DISABLED" ]; then
+        EXTRA_CONTEXT=" Regras desligadas pela pessoa, que não estão na pasta e não valem: ${DISABLED// /, }."
+        changed="$(disabled_changes)"
+        if [ -n "$changed" ]; then
+            EXTRA_CONTEXT="$EXTRA_CONTEXT A versão atual do plugin mudou ou tirou a(s) regra(s) ${changed// /, }, que a pessoa desligou. Na sua primeira resposta, avise em uma frase e ofereça mostrar o que mudou (comando diff da skill $SKILL), para ela decidir se religa. Depois de avisar, rode o comando disabled-ack da skill, para não avisar de novo."
+            EXTRA_NOTICE="$LABEL: mudou uma regra que você desligou (${changed// /, })."
+        fi
+    fi
 
     if [ ! -d "$TARGET_DIR" ] || [ -z "$INSTALLED" ]; then
         if install_rules; then
@@ -244,7 +324,12 @@ status() {
     echo "preferences=$PREFERENCES"
     echo "updates=$UPDATES"
     echo "state=$state"
-    echo "edited_by_hand=$([ -n "$INSTALLED" ] && [ -d "$TARGET_DIR" ] && [ "$installed_now" != "$INSTALLED" ] && echo yes || echo no)"
+    # Configs written before rules could be disabled have no installed_target; then the
+    # folder was a plain copy of the source, whose fingerprint is INSTALLED.
+    local expected="${INSTALLED_TARGET:-$INSTALLED}"
+    echo "edited_by_hand=$([ -n "$expected" ] && [ -d "$TARGET_DIR" ] && [ "$installed_now" != "$expected" ] && echo yes || echo no)"
+    echo "disabled=$DISABLED"
+    echo "disabled_changed=$(disabled_changes)"
     echo "rules_folder=$TARGET_DIR"
     echo "plugin_rules=$SOURCE_DIR"
     echo "config_file=$CONFIG_FILE"
@@ -255,8 +340,77 @@ show_diff() {
         echo "Nothing installed yet; every file in $SOURCE_DIR is new."
         return 0
     fi
-    diff -ru --strip-trailing-cr "$TARGET_DIR" "$SOURCE_DIR" && echo "No differences."
+    load_config
+    local code snapshot source excludes=()
+    for code in $DISABLED; do excludes+=(--exclude="$code-*.md"); done
+    diff -ru --strip-trailing-cr "${excludes[@]}" "$TARGET_DIR" "$SOURCE_DIR" && echo "No differences."
+    # Disabled rules: what the plugin changed since the person turned them off.
+    for code in $DISABLED; do
+        snapshot="$(rule_file "$code" "$SNAPSHOT_DIR")" || snapshot=/dev/null
+        source="$(rule_file "$code" "$SOURCE_DIR")" || source=/dev/null
+        diff -q --strip-trailing-cr "$snapshot" "$source" >/dev/null 2>&1 && continue
+        diff -u --strip-trailing-cr --label "disabled rule $code (when turned off)" \
+            --label "disabled rule $code (plugin now)" "$snapshot" "$source"
+    done
     return 0
+}
+
+# disabled_ack: the person was told about the changed disabled rules; the plugin's
+# current text becomes the new reference, so the change is reported only once.
+ack_disabled() {
+    load_config
+    local code
+    for code in $(disabled_changes); do snapshot_rule "$code" || return 1; done
+    echo "disabled_changed="
+}
+
+# Lists every rule the plugin brings: code, on/off and file.
+list_rules() {
+    load_config
+    local file name code
+    for file in "$SOURCE_DIR"/*.md; do
+        [ -f "$file" ] || continue
+        name="${file##*/}"; code="${name%%-*}"
+        printf '%s\t%s\t%s\n' "$code" "$(is_disabled "$code" && echo off || echo on)" "$name"
+    done
+}
+
+# Validates a rule code given by the person; prints the reason when it is not usable.
+check_code() {
+    printf '%s' "$1" | grep -Eq '^[0-9]{2}$' ||
+        { echo "Invalid rule code: '$1' (use the two digits, e.g. 10)" >&2; return 1; }
+    [ "$1" = "00" ] &&
+        { echo "Rule 00 explains the folder itself and cannot be disabled; use 'off' to turn everything off." >&2; return 1; }
+    rule_file "$1" "$SOURCE_DIR" >/dev/null ||
+        { echo "No rule with code $1 in this plugin." >&2; return 1; }
+}
+
+# disable|enable <code>...: updates the list, the snapshots and the installed folder.
+toggle_rules() {
+    local action="$1" code source
+    shift
+    [ $# -gt 0 ] || { echo "Use: $action <code>... (e.g. $action 10 50)" >&2; return 1; }
+    for code in "$@"; do check_code "$code" || return 1; done
+    load_config
+    for code in "$@"; do
+        if [ "$action" = disable ]; then
+            is_disabled "$code" || DISABLED="${DISABLED:+$DISABLED }$code"
+            snapshot_rule "$code" || return 1
+            [ -d "$TARGET_DIR" ] && remove_rule_file "$code" "$TARGET_DIR"
+        else
+            DISABLED="$(printf '%s\n' $DISABLED | grep -vx "$code" | tr '\n' ' ')"
+            DISABLED="${DISABLED% }"
+            remove_rule_file "$code" "$SNAPSHOT_DIR"
+            if [ "$PREFERENCES" = on ] && [ -d "$TARGET_DIR" ]; then
+                source="$(rule_file "$code" "$SOURCE_DIR")"
+                cp "$source" "$TARGET_DIR"/ || return 1
+                [ "$INSTALLED" = "$(rules_hash "$SOURCE_DIR")" ] ||
+                    echo "note=enabled-from-new-version (an update is pending; rule $code came from the plugin's new version)"
+            fi
+        fi
+    done
+    [ -d "$TARGET_DIR" ] && INSTALLED_TARGET="$(rules_hash "$TARGET_DIR")"
+    save_config && echo "disabled=$DISABLED" && echo "Takes effect in the next session."
 }
 
 set_updates() {
@@ -296,8 +450,11 @@ main() {
             remove_rules && echo "Off. Takes effect in the next session."
             ;;
         updates) set_updates "${2:-}" ;;
+        disable | enable) toggle_rules "$@" ;;
+        disabled-ack) ack_disabled ;;
+        rules) list_rules ;;
         *)
-            echo "Use: session-start | status | diff | apply | decline | on | off | updates <auto|ask|manual>" >&2
+            echo "Use: session-start | status | diff | apply | decline | on | off | updates <auto|ask|manual> | disable <code>... | enable <code>... | disabled-ack | rules" >&2
             return 1
             ;;
     esac

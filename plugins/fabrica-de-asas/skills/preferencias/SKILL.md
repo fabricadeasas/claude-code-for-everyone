@@ -1,6 +1,6 @@
 ---
 name: preferencias
-description: Controla as preferências da Fábrica de Asas que o plugin instala. Use quando a pessoa quiser ver, mudar, desligar ou religar as preferências da Fábrica de Asas, escolher como recebe as atualizações (automática, perguntar antes, só quando pedir), trazer ou recusar uma atualização, ver o que mudou numa atualização, ligar a atualização automática do plugin ou remover o plugin. Use também quando o começo da conversa avisar que há uma atualização das preferências.
+description: Controla as preferências da Fábrica de Asas que o plugin instala. Use quando a pessoa quiser ver, mudar, desligar ou religar as preferências da Fábrica de Asas, desligar ou religar uma regra pelo número ("desliga a regra 10"), escolher como recebe as atualizações (automática, perguntar antes, só quando pedir), trazer ou recusar uma atualização, ver o que mudou numa atualização, ligar a atualização automática do plugin ou remover o plugin. Use também quando o começo da conversa avisar que há uma atualização das preferências.
 ---
 
 # Preferências da Fábrica de Asas
@@ -23,6 +23,10 @@ CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" bash "${CLAUDE_PLUGIN_ROOT}/scripts/p
 | `updates auto` | Atualiza sozinho e avisa (padrão) |
 | `updates ask` | Pergunta antes de atualizar |
 | `updates manual` | Só atualiza quando a pessoa pedir |
+| `rules` | Lista as regras com o número de cada uma e se está ligada ou desligada |
+| `disable 10 50` | Desliga as regras de número 10 e 50 inteiras (o número é o começo do nome do arquivo) |
+| `enable 10` | Religa a regra 10 |
+| `disabled-ack` | Marca como avisada a mudança numa regra desligada, para não avisar de novo |
 
 O script responde em linhas técnicas (`state=update-available`). Não mostre isso: traduza em uma frase.
 
@@ -31,8 +35,20 @@ O script responde em linhas técnicas (`state=update-available`). Não mostre is
 2. Se ela quiser ver: rode `diff` e resuma as mudanças em poucas linhas, em linguagem simples (o que você passa a fazer diferente), sem colar o diff.
 3. Sim: `apply`. Não: `decline`.
 
+## Desligar uma regra inteira
+Cada regra é um arquivo com um número na frente (`10-como-conversar.md` é a regra 10). Quando a pessoa não quer uma regra inteira:
+1. Rode `rules` e mostre, em linguagem simples, o número e o assunto de cada regra.
+2. Confirme em uma frase qual ela quer desligar e o que deixa de valer. Se ela só quer mudar uma parte, use "Mudar uma preferência específica" abaixo.
+3. Rode `disable <número>`. A regra sai da pasta e continua fora nas próximas atualizações.
+4. Conte que vale a partir da próxima conversa. Para voltar: `enable <número>`.
+
+A regra 00 explica a própria pasta e não desliga; para tirar tudo, use `off`.
+
+### Quando o plugin muda uma regra desligada
+O começo da conversa avisa. Na primeira resposta, diga em uma frase qual regra mudou e ofereça mostrar. Se ela quiser ver, rode `diff` e resuma só a parte da regra desligada (o que ela passaria a fazer se religasse), sem colar o diff. Depois rode `disabled-ack`, para não avisar de novo. Se ela quiser religar, `enable <número>`.
+
 ## Mudar uma preferência específica
-As preferências da Fábrica de Asas são o padrão; o CLAUDE.md da pessoa vale mais. Para mudar uma só, não edite a pasta do plugin (a atualização apaga): escreva a mudança no CLAUDE.md pessoal dela.
+As preferências da Fábrica de Asas são o padrão; o CLAUDE.md da pessoa vale mais. Para mudar só uma parte de uma regra, não edite a pasta do plugin (a atualização apaga): escreva a mudança no CLAUDE.md pessoal dela.
 1. Entenda o que ela quer mudar e confirme em uma frase.
 2. Abra `~/.claude/CLAUDE.md` (crie se não existir) e acrescente ou atualize a seção `## Minhas mudanças nas preferências da Fábrica de Asas`, com uma linha por mudança, clara o bastante para valer sozinha. Exemplo: `- Não precisa usar Tailwind; uso Bootstrap nos meus projetos.`
 3. Não apague nada que já estava no CLAUDE.md dela.

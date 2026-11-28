@@ -8,4 +8,4 @@ Os arquivos desta pasta são as preferências padrão do curso Superpoderes com 
 
 ## O que vale mais
 - Isto é o padrão. Se o CLAUDE.md da pessoa (o pessoal, em `~/.claude/CLAUDE.md`, ou o do projeto) disser algo diferente sobre o mesmo assunto, vale o CLAUDE.md dela.
-- Não edite os arquivos desta pasta: a próxima atualização apaga a edição. Quando a pessoa quiser mudar ou desligar uma preferência, use a skill `fabrica-de-asas:preferencias`, que grava a mudança no CLAUDE.md dela.
+- Não edite os arquivos desta pasta: a próxima atualização apaga a edição. Quando a pessoa quiser mudar ou desligar uma preferência, use a skill `fabrica-de-asas:preferencias`: ela desliga uma regra inteira pelo número (o começo do nome do arquivo) ou grava o ajuste de uma parte no CLAUDE.md dela.

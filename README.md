@@ -59,6 +59,7 @@ O Claude Code vem com a atualização automática desligada para plugins que nã
 Converse com o Claude, sem decorar comando:
 
 - "Quero mudar uma preferência da Fábrica de Asas": ele grava a mudança no seu `CLAUDE.md`, que sempre vale mais que o padrão do plugin.
+- "Desliga a regra 10": cada regra é um arquivo com número na frente (`10-como-conversar.md`), e a regra desligada não volta nas atualizações. Se uma versão nova do plugin mudar uma regra que você desligou, o Claude avisa e mostra o que mudou, para você decidir se religa.
 - "Desliga as preferências da Fábrica de Asas": passam a valer só as suas.
 - "Me pergunta antes de atualizar as preferências" ou "só atualiza quando eu pedir".
 
@@ -69,12 +70,14 @@ plugins/fabrica-de-asas/rules/            as preferências, em arquivos curtos p
 plugins/fabrica-de-asas/skills/           versionamento-*, controle das preferências
 plugins/fabrica-de-asas/hooks/hooks.json  gatilhos: início de conversa e trava do git
 plugins/fabrica-de-asas/scripts/          o que os gatilhos executam
-plugins/fabrica-de-asas/tests/            testes da trava do git (bash plugins/fabrica-de-asas/tests/guard-git.test.sh)
+plugins/fabrica-de-asas/tests/            testes da trava do git e das preferências
 ```
+
+Testes: `bash plugins/fabrica-de-asas/tests/guard-git.test.sh` e `bash plugins/fabrica-de-asas/tests/preferences.test.sh`.
 
 A trava do git olha o projeto que cada comando realmente mexe (`git -C`, `cd` e `Set-Location` antes do comando), não a pasta da conversa. Texto dentro de aspas ou que só vai para um arquivo (heredoc) não conta como comando.
 
-No começo de cada conversa, o plugin copia as preferências para `~/.claude/rules/fabrica-de-asas/`, pasta que o Claude Code lê sozinho e sem limite de tamanho. As suas escolhas (ligado ou desligado, modo de atualização) ficam guardadas na pasta de dados do plugin, que sobrevive às atualizações.
+No começo de cada conversa, o plugin copia as preferências para `~/.claude/rules/fabrica-de-asas/`, pasta que o Claude Code lê sozinho e sem limite de tamanho. As suas escolhas (ligado ou desligado, modo de atualização, regras desligadas) ficam guardadas na pasta de dados do plugin, que sobrevive às atualizações.
 
 ## Instalação manual (sem plugin)
 

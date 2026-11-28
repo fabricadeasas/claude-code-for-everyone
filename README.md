@@ -5,7 +5,7 @@ O Claude Code vem configurado de fábrica para conversar com programadores. Ele 
 Quem não programa não sabe que essas coisas existem, então nunca pede. Este pacote resolve os dois lados do problema com dois arquivos de texto:
 
 - **Estilo de comunicação** (`linguagem-simples.md`): o Claude passa a explicar em linguagem do dia a dia, sem jargão, dizendo o que mudou na prática e não que código mudou.
-- **Diretrizes** (`CLAUDE.md`): o Claude passa a seguir as boas práticas de engenharia sozinho, sem que você peça, como um engenheiro de software faria. Ele vira a sua equipe de desenvolvimento, e você é o chefe.
+- **Diretrizes** (`plugins/fabrica-de-asas/rules/`): o Claude passa a seguir as boas práticas de engenharia sozinho, sem que você peça, como um engenheiro de software faria. Ele vira a sua equipe de desenvolvimento, e você é o chefe.
 
 ## Para quem é
 
@@ -59,6 +59,7 @@ O Claude Code vem com a atualização automática desligada para plugins que nã
 Converse com o Claude, sem decorar comando:
 
 - "Quero mudar uma preferência da Fábrica de Asas": ele grava a mudança no seu `CLAUDE.md`, que sempre vale mais que o padrão do plugin.
+- "Desliga a regra 10": cada regra é um arquivo com número na frente (`10-como-conversar.md`), e a regra desligada não volta nas atualizações. Se uma versão nova do plugin mudar uma regra que você desligou, o Claude avisa e mostra o que mudou, para você decidir se religa.
 - "Desliga as preferências da Fábrica de Asas": passam a valer só as suas.
 - "Me pergunta antes de atualizar as preferências" ou "só atualiza quando eu pedir".
 
@@ -69,23 +70,25 @@ plugins/fabrica-de-asas/rules/            as preferências, em arquivos curtos p
 plugins/fabrica-de-asas/skills/           versionamento-*, controle das preferências
 plugins/fabrica-de-asas/hooks/hooks.json  gatilhos: início de conversa e trava do git
 plugins/fabrica-de-asas/scripts/          o que os gatilhos executam
-plugins/fabrica-de-asas/tests/            testes da trava do git (bash plugins/fabrica-de-asas/tests/guard-git.test.sh)
+plugins/fabrica-de-asas/tests/            testes da trava do git e das preferências
 ```
+
+Testes: `bash plugins/fabrica-de-asas/tests/guard-git.test.sh` e `bash plugins/fabrica-de-asas/tests/preferences.test.sh`.
 
 A trava do git olha o projeto que cada comando realmente mexe (`git -C`, `cd` e `Set-Location` antes do comando), não a pasta da conversa. Texto dentro de aspas ou que só vai para um arquivo (heredoc) não conta como comando.
 
-No começo de cada conversa, o plugin copia as preferências para `~/.claude/rules/fabrica-de-asas/`, pasta que o Claude Code lê sozinho e sem limite de tamanho. As suas escolhas (ligado ou desligado, modo de atualização) ficam guardadas na pasta de dados do plugin, que sobrevive às atualizações.
+No começo de cada conversa, o plugin copia as preferências para `~/.claude/rules/fabrica-de-asas/`, pasta que o Claude Code lê sozinho e sem limite de tamanho. As suas escolhas (ligado ou desligado, modo de atualização, regras desligadas) ficam guardadas na pasta de dados do plugin, que sobrevive às atualizações.
 
 ## Instalação manual (sem plugin)
 
 ```
-pt-BR/CLAUDE.md               diretrizes de engenharia
-pt-BR/linguagem-simples.md    estilo de comunicação
+plugins/fabrica-de-asas/rules/   diretrizes de engenharia, um arquivo por assunto
+pt-BR/linguagem-simples.md       estilo de comunicação
 ```
 
-Do jeito manual, as atualizações não chegam sozinhas.
+As diretrizes existem num lugar só, a pasta `rules`: o plugin e a instalação manual usam os mesmos arquivos. Do jeito manual, as atualizações não chegam sozinhas, e as skills (versões, planejar, preferências) ficam de fora.
 
-Os dois arquivos vão para a sua pasta pessoal do Claude, e por isso valem para todos os seus projetos. `~` é a sua pasta de usuário:
+Tudo vai para a sua pasta pessoal do Claude, e por isso valem para todos os seus projetos. `~` é a sua pasta de usuário:
 
 | Sistema | Pasta |
 | --- | --- |
@@ -109,7 +112,9 @@ Vale a partir da próxima sessão (ou depois de `/clear`).
 
 ### 2. Diretrizes
 
-Copie `CLAUDE.md` para `~/.claude/CLAUDE.md`. Se você já tem um `CLAUDE.md` ali, acrescente o conteúdo ao que já existe em vez de substituir.
+Copie os arquivos de `plugins/fabrica-de-asas/rules/` para `~/.claude/rules/fabrica-de-asas/` (crie a pasta se precisar), **menos** o `00-sobre-estas-preferencias.md`: ele só serve para o plugin e, sem o plugin, manda o Claude ignorar a pasta. O Claude Code lê essa pasta sozinho em toda conversa.
+
+Para mudar uma regra, não edite esses arquivos: escreva a sua exceção no seu `~/.claude/CLAUDE.md`, que vale mais. Assim a versão nova das regras pode ser copiada por cima sem perder o que é seu.
 
 ## A armadilha que quase todo mundo cai
 

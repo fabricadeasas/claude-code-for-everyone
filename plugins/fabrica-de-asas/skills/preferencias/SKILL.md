@@ -1,11 +1,11 @@
 ---
 name: preferencias
-description: Controla as preferências da Fábrica de Asas que o plugin instala. Use quando a pessoa quiser ver, mudar, desligar ou religar as preferências da Fábrica de Asas, desligar ou religar uma regra pelo número ("desliga a regra 10"), escolher como recebe as atualizações (automática, perguntar antes, só quando pedir), trazer ou recusar uma atualização, ver o que mudou numa atualização, ligar a atualização automática do plugin ou remover o plugin. Use também quando o começo da conversa avisar que há uma atualização das preferências.
+description: Controla as preferências da Fábrica de Asas que o plugin instala. Use quando a pessoa quiser ver, mudar, desligar ou religar as preferências da Fábrica de Asas, desligar ou religar uma regra pelo número ("desliga a regra 10"), desligar, religar ou abrir uma exceção na trava do git (por exemplo, liberar um arquivo .env que ela guarda de propósito), escolher como recebe as atualizações (automática, perguntar antes, só quando pedir), trazer ou recusar uma atualização, ver o que mudou numa atualização, ligar a atualização automática do plugin ou remover o plugin. Use também quando o começo da conversa avisar que há uma atualização das preferências.
 ---
 
 # Preferências da Fábrica de Asas
 
-O plugin guarda as preferências em `~/.claude/rules/fabrica-de-asas/`, uma pasta que o Claude Code lê sozinho no começo de cada conversa. Tudo que muda aqui vale **a partir da próxima conversa**; diga isso à pessoa sempre que mudar algo.
+O plugin guarda as preferências em `~/.claude/rules/fabrica-de-asas/`, uma pasta que o Claude Code lê sozinho no começo de cada conversa. Tudo que muda aqui vale **a partir da próxima conversa**; diga isso à pessoa sempre que mudar algo. A exceção é a trava do git (comandos `guard`), que muda na hora.
 
 Todos os comandos abaixo usam o mesmo script. Rode com a ferramenta Bash, exatamente assim, trocando só o final:
 
@@ -27,6 +27,13 @@ CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" bash "${CLAUDE_PLUGIN_ROOT}/scripts/p
 | `disable 10 50` | Desliga as regras de número 10 e 50 inteiras (o número é o começo do nome do arquivo) |
 | `enable 10` | Religa a regra 10 |
 | `disabled-ack` | Marca como avisada a mudança numa regra desligada, para não avisar de novo |
+| `guard` | Mostra quais partes da trava do git estão ligadas e quais arquivos foram liberados |
+| `guard off` / `guard on` | Desliga ou religa a trava do git inteira |
+| `guard off secrets` / `guard on secrets` | Desliga ou religa só a parte que impede guardar arquivos `.env` (senhas e chaves) nas versões |
+| `guard off discard` / `guard on discard` | Desliga ou religa só a parte que impede jogar fora trabalho que ainda não virou versão |
+| `guard off force-push` / `guard on force-push` | Desliga ou religa só a parte que impede reescrever ou apagar versões que já estão na nuvem |
+| `guard allow .env.production` | Libera só esse arquivo, só neste projeto, para ir nas versões; o resto da trava continua valendo |
+| `guard disallow .env.production` | Volta a bloquear o arquivo liberado |
 
 O script responde em linhas técnicas (`state=update-available`). Não mostre isso: traduza em uma frase.
 
@@ -46,6 +53,17 @@ A regra 00 explica a própria pasta e não desliga; para tirar tudo, use `off`.
 
 ### Quando o plugin muda uma regra desligada
 O começo da conversa avisa. Na primeira resposta, diga em uma frase qual regra mudou e ofereça mostrar. Se ela quiser ver, rode `diff` e resuma só a parte da regra desligada (o que ela passaria a fazer se religasse), sem colar o diff. Depois rode `disabled-ack`, para não avisar de novo. Se ela quiser religar, `enable <número>`.
+
+## A trava do git
+O plugin bloqueia três tipos de comando do git, antes de rodarem: apagar ou reescrever versões que já estão na nuvem (`force-push`), jogar fora trabalho que ainda não virou versão (`discard`) e guardar arquivos `.env`, que costumam ter senhas e chaves, nas versões (`secrets`). Diferente das regras, mudar a trava vale **na hora**, sem esperar a próxima conversa.
+
+Quando a trava atrapalha:
+1. Entenda o que foi bloqueado e por quê. Quase sempre o caminho certo é o que a mensagem do bloqueio sugere, não desligar.
+2. Se é um arquivo `.env` que a pessoa guarda nas versões de propósito (por exemplo, um `.env.production` só com valores públicos), prefira `guard allow <arquivo>`, rodado na pasta do projeto. Libera só aquele arquivo, só naquele projeto. Antes, confirme com a pessoa que o arquivo não tem senha nem chave.
+3. Só se ela quiser desligar uma parte inteira, explique em uma frase o que deixa de ser protegido em **todos** os projetos dela e, com o ok, rode `guard off <parte>`. Para a trava inteira, `guard off`.
+4. Para voltar: `guard on <parte>`, ou `guard on` para religar tudo. Para bloquear de novo um arquivo liberado: `guard disallow <arquivo>`.
+
+Nunca desligue a trava nem libere um arquivo por conta própria para contornar um bloqueio: a decisão é da pessoa.
 
 ## Mudar uma preferência específica
 As preferências da Fábrica de Asas são o padrão; o CLAUDE.md da pessoa vale mais. Para mudar só uma parte de uma regra, não edite a pasta do plugin (a atualização apaga): escreva a mudança no CLAUDE.md pessoal dela.

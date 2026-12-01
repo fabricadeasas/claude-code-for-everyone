@@ -61,6 +61,7 @@ Converse com o Claude, sem decorar comando:
 - "Quero mudar uma preferência da Fábrica de Asas": ele grava a mudança no seu `CLAUDE.md`, que sempre vale mais que o padrão do plugin.
 - "Desliga a regra 10": cada regra é um arquivo com número na frente (`10-como-conversar.md`), e a regra desligada não volta nas atualizações. Se uma versão nova do plugin mudar uma regra que você desligou, o Claude avisa e mostra o que mudou, para você decidir se religa.
 - "Desliga as preferências da Fábrica de Asas": passam a valer só as suas.
+- "Libera o `.env.production` deste projeto" ou "desliga a trava de arquivos `.env`": a trava do git aceita uma exceção para um arquivo de um projeto, ou pode ter cada parte desligada (versões na nuvem, trabalho não salvo, senhas), ou ser desligada inteira. Vale na hora.
 - "Me pergunta antes de atualizar as preferências" ou "só atualiza quando eu pedir".
 
 ### Como funciona por dentro
@@ -77,7 +78,7 @@ Testes: `bash plugins/fabrica-de-asas/tests/guard-git.test.sh` e `bash plugins/f
 
 A trava do git olha o projeto que cada comando realmente mexe (`git -C`, `cd` e `Set-Location` antes do comando), não a pasta da conversa. Texto dentro de aspas ou que só vai para um arquivo (heredoc) não conta como comando.
 
-No começo de cada conversa, o plugin copia as preferências para `~/.claude/rules/fabrica-de-asas/`, pasta que o Claude Code lê sozinho e sem limite de tamanho. As suas escolhas (ligado ou desligado, modo de atualização, regras desligadas) ficam guardadas na pasta de dados do plugin, que sobrevive às atualizações.
+No começo de cada conversa, o plugin copia as preferências para `~/.claude/rules/fabrica-de-asas/`, pasta que o Claude Code lê sozinho e sem limite de tamanho. As suas escolhas (ligado ou desligado, modo de atualização, regras desligadas, partes da trava do git desligadas e arquivos liberados) ficam guardadas na pasta de dados do plugin, que sobrevive às atualizações.
 
 ## Instalação manual (sem plugin)
 

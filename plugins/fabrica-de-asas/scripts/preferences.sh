@@ -29,6 +29,16 @@
 #   preferences.sh rules                  list the rule codes, files and whether each is on
 #   preferences.sh disabled-ack           the person was told a disabled rule changed; stop reporting it
 #   preferences.sh updates <mode>         auto | ask | manual
+#   preferences.sh guard [status]         which checks of the git guard are on, and the allowed files
+#   preferences.sh guard off [check...]   turn the git guard off, whole or only the given checks
+#   preferences.sh guard on [check...]    turn the git guard back on, whole or only the given checks
+#                                         checks: force-push | discard | secrets
+#   preferences.sh guard allow <file>...  let the secrets check save this one .env file of this project
+#   preferences.sh guard disallow <file>... undo allow
+#
+# The git guard (scripts/guard-git.sh, a PreToolUse hook) reads its switches from
+# ${CLAUDE_PLUGIN_DATA}/guard; unlike the rules, they take effect at once. Plugins
+# that share this script but have no guard-git.sh refuse the guard commands.
 #
 # Rules written by this script take effect in the NEXT session: Claude Code
 # reads the rules folder before SessionStart hooks run.
@@ -69,6 +79,9 @@ TARGET_DIR="$CONFIG_HOME/rules/$PLUGIN_NAME"
 DATA_DIR="$(to_unix_path "${CLAUDE_PLUGIN_DATA:-$CONFIG_HOME/plugins/data/$PLUGIN_NAME-fabricadeasas}")"
 CONFIG_FILE="$DATA_DIR/config"
 SNAPSHOT_DIR="$DATA_DIR/disabled"
+GUARD_FILE="$DATA_DIR/guard"
+GUARD_SCRIPT="$PLUGIN_ROOT/scripts/guard-git.sh"
+GUARD_CHECKS="force-push discard secrets"
 
 MARKER="$(printf '%s' "$PLUGIN_NAME" | tr 'a-z-' 'A-Z_')_ATIVO"
 SKILL="$PLUGIN_NAME:preferencias"
@@ -244,6 +257,7 @@ active_context() {
 
 session_start() {
     load_config
+    guard_context
 
     if [ "$PREFERENCES" = "off" ]; then
         [ -d "$TARGET_DIR" ] && remove_rules
@@ -255,7 +269,7 @@ session_start() {
     available="$(rules_hash "$SOURCE_DIR")"
 
     if [ -n "$DISABLED" ]; then
-        EXTRA_CONTEXT=" Regras desligadas pela pessoa, que não estão na pasta e não valem: ${DISABLED// /, }."
+        EXTRA_CONTEXT="$EXTRA_CONTEXT Regras desligadas pela pessoa, que não estão na pasta e não valem: ${DISABLED// /, }."
         changed="$(disabled_changes)"
         if [ -n "$changed" ]; then
             EXTRA_CONTEXT="$EXTRA_CONTEXT A versão atual do plugin mudou ou tirou a(s) regra(s) ${changed// /, }, que a pessoa desligou. Na sua primeira resposta, avise em uma frase e ofereça mostrar o que mudou (comando diff da skill $SKILL), para ela decidir se religa. Depois de avisar, rode o comando disabled-ack da skill, para não avisar de novo."
@@ -330,6 +344,10 @@ status() {
     echo "edited_by_hand=$([ -n "$expected" ] && [ -d "$TARGET_DIR" ] && [ "$installed_now" != "$expected" ] && echo yes || echo no)"
     echo "disabled=$DISABLED"
     echo "disabled_changed=$(disabled_changes)"
+    if [ -f "$GUARD_SCRIPT" ]; then
+        load_guard
+        echo "guard_off=$GUARD_OFF"
+    fi
     echo "rules_folder=$TARGET_DIR"
     echo "plugin_rules=$SOURCE_DIR"
     echo "config_file=$CONFIG_FILE"
@@ -424,6 +442,148 @@ set_updates() {
     save_config && echo "updates=$UPDATES"
 }
 
+# ---------------------------------------------------------------------------
+# Git guard switches. guard-git.sh reads ${CLAUDE_PLUGIN_DATA}/guard on every git
+# command, so a change here takes effect at once. Lines:
+#   off=<check> <check>...   checks that do not run
+#   allow=<repo>/<path>      a .env file the secrets check lets through
+# Turning a check off is all or nothing on this computer; allow is the narrow
+# exception for one file of one project (e.g. a tracked .env.production that only
+# holds public values). Allowed files live here, not in the project, so a project
+# someone else wrote cannot switch the check off for itself.
+# ---------------------------------------------------------------------------
+
+GUARD_OFF=""
+# Allowed files, one absolute path per line.
+GUARD_ALLOWED=""
+
+load_guard() {
+    GUARD_OFF=""
+    GUARD_ALLOWED=""
+    [ -f "$GUARD_FILE" ] || return 0
+    local key value
+    while IFS='=' read -r key value || [ -n "$key" ]; do
+        value="${value%$'\r'}"
+        case "$key" in
+            off) GUARD_OFF="$value" ;;
+            allow) [ -n "$value" ] && GUARD_ALLOWED="$GUARD_ALLOWED$value"$'\n' ;;
+        esac
+    done < "$GUARD_FILE"
+}
+
+save_guard() {
+    mkdir -p "$DATA_DIR" || return 1
+    {
+        printf 'off=%s\n' "$GUARD_OFF"
+        printf '%s' "$GUARD_ALLOWED" | while IFS= read -r path; do
+            [ -n "$path" ] && printf 'allow=%s\n' "$path"
+        done
+    } > "$GUARD_FILE.tmp" && mv -f "$GUARD_FILE.tmp" "$GUARD_FILE"
+}
+
+guard_check_off() {
+    case " $GUARD_OFF " in *" $1 "*) return 0 ;; esac
+    return 1
+}
+
+# Absolute path of file $1 spelled the way guard-git.sh builds it: the repository
+# root as "git rev-parse --show-toplevel" prints it, plus the path inside it.
+guard_file_key() {
+    local path dir base top prefix
+    path="$(to_unix_path "$1")"
+    dir="$(dirname -- "$path")"
+    base="$(basename -- "$path")"
+    printf '%s' "$base" | grep -Eq '^\.env(\..+)?$' ||
+        { echo "Only .env files are checked by the guard; '$1' needs no exception." >&2; return 1; }
+    [ -d "$dir" ] || { echo "Folder not found: $dir" >&2; return 1; }
+    top="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)" && [ -n "$top" ] ||
+        { echo "Not inside a git project: $1" >&2; return 1; }
+    prefix="$(git -C "$dir" rev-parse --show-prefix 2>/dev/null)"
+    printf '%s/%s%s' "$top" "$prefix" "$base"
+}
+
+guard_status() {
+    load_guard
+    local check off=0 total=0
+    for check in $GUARD_CHECKS; do
+        total=$((total + 1))
+        if guard_check_off "$check"; then off=$((off + 1)); echo "$check=off"; else echo "$check=on"; fi
+    done
+    if [ "$off" -eq 0 ]; then echo "guard=on"; elif [ "$off" -eq "$total" ]; then echo "guard=off"; else echo "guard=partial"; fi
+    printf '%s' "$GUARD_ALLOWED" | while IFS= read -r path; do
+        [ -n "$path" ] && echo "allowed=$path"
+    done
+    echo "guard_file=$GUARD_FILE"
+}
+
+# guard on|off [check...]: no check means every check, i.e. the whole guard.
+guard_toggle() {
+    local action="$1" check wanted new=""
+    shift
+    [ $# -gt 0 ] || set -- $GUARD_CHECKS
+    for check in "$@"; do
+        case " $GUARD_CHECKS " in
+            *" $check "*) ;;
+            *) echo "Unknown guard check: '$check' (use ${GUARD_CHECKS// / | })" >&2; return 1 ;;
+        esac
+    done
+    load_guard
+    # Rebuilt in the fixed order of GUARD_CHECKS, so the file reads the same every time.
+    for check in $GUARD_CHECKS; do
+        case " $* " in *" $check "*) wanted=yes ;; *) wanted=no ;; esac
+        if [ "$wanted" = yes ]; then
+            [ "$action" = off ] && new="$new $check"
+        elif guard_check_off "$check"; then
+            new="$new $check"
+        fi
+    done
+    GUARD_OFF="${new# }"
+    save_guard && guard_status && echo "Takes effect at once."
+}
+
+# guard allow|disallow <file>...: the one-file, one-project exception to the secrets check.
+guard_allow() {
+    local action="$1" file key
+    shift
+    [ $# -gt 0 ] || { echo "Use: guard $action <file>... (e.g. guard $action .env.production)" >&2; return 1; }
+    load_guard
+    for file in "$@"; do
+        # disallow also takes the path exactly as status lists it, even if the project is gone.
+        if [ "$action" = disallow ] && printf '%s' "$GUARD_ALLOWED" | grep -Fxq -- "$file"; then
+            key="$file"
+        else
+            key="$(guard_file_key "$file")" || return 1
+        fi
+        GUARD_ALLOWED="$(printf '%s' "$GUARD_ALLOWED" | grep -Fxv -- "$key")"
+        [ -n "$GUARD_ALLOWED" ] && GUARD_ALLOWED="$GUARD_ALLOWED"$'\n'
+        [ "$action" = allow ] && GUARD_ALLOWED="$GUARD_ALLOWED$key"$'\n'
+    done
+    save_guard && guard_status && echo "Takes effect at once."
+}
+
+guard_command() {
+    [ -f "$GUARD_SCRIPT" ] || { echo "This plugin has no git guard." >&2; return 1; }
+    local action="${1:-status}"
+    [ $# -gt 0 ] && shift
+    case "$action" in
+        status) guard_status ;;
+        on | off) guard_toggle "$action" "$@" ;;
+        allow | disallow) guard_allow "$action" "$@" ;;
+        *)
+            echo "Use: guard [status] | guard on|off [${GUARD_CHECKS// /|}]... | guard allow|disallow <file>..." >&2
+            return 1
+            ;;
+    esac
+}
+
+# Tells Claude, at session start, which parts of the guard no longer protect anything.
+guard_context() {
+    [ -f "$GUARD_SCRIPT" ] || return 0
+    load_guard
+    [ -n "$GUARD_OFF" ] || return 0
+    EXTRA_CONTEXT="$EXTRA_CONTEXT Partes da trava do git desligadas pela pessoa, que não bloqueiam mais nada: ${GUARD_OFF// /, }. Não conte com elas; cuide você do que protegiam."
+}
+
 main() {
     case "${1:-}" in
         session-start) session_start ;;
@@ -453,8 +613,9 @@ main() {
         disable | enable) toggle_rules "$@" ;;
         disabled-ack) ack_disabled ;;
         rules) list_rules ;;
+        guard) shift; guard_command "$@" ;;
         *)
-            echo "Use: session-start | status | diff | apply | decline | on | off | updates <auto|ask|manual> | disable <code>... | enable <code>... | disabled-ack | rules" >&2
+            echo "Use: session-start | status | diff | apply | decline | on | off | updates <auto|ask|manual> | disable <code>... | enable <code>... | disabled-ack | rules | guard [status|on|off|allow|disallow] ..." >&2
             return 1
             ;;
     esac

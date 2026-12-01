@@ -11,6 +11,11 @@
 #     over uncommitted changes, stash drop/clear, branch -D);
 #   - saving a .env file (passwords and keys) into the history.
 #
+# The person can turn each of these checks off (force-push, discard, secrets), or
+# let one specific .env file of one project be saved, through the preferencias
+# skill (preferences.sh guard ...). Those choices live in ${CLAUDE_PLUGIN_DATA}/guard,
+# which survives plugin updates. With no such file every check is on.
+#
 # Each git command is read on its own and judged in the repository it actually
 # touches, not in the folder of the conversation: "git -C <dir>", "cd <dir>" /
 # "Set-Location <dir>" earlier in the same command, and simple variables set
@@ -52,6 +57,58 @@ block() {
     printf '%s\n' "$1" >&2
     exit 2
 }
+
+# ---------------------------------------------------------------------------
+# GuardSettings: what the person turned off, read from ${CLAUDE_PLUGIN_DATA}/guard
+# (written by preferences.sh). Lines:
+#   off=<check> <check>...   checks that do not run: force-push, discard, secrets
+#   allow=<repo>/<path>      a .env file the secrets check lets through, by its
+#                            absolute path as "git rev-parse --show-toplevel" spells it
+# A missing or unreadable file means every check is on.
+# ---------------------------------------------------------------------------
+
+GUARD_OFF=""
+GUARD_ALLOWED=""
+
+# Same data folder as preferences.sh, including its fallback when the variable is unset.
+GuardSettings::file() {
+    local root name config_home
+    if [ -n "${CLAUDE_PLUGIN_DATA:-}" ]; then
+        printf '%s/guard' "$(to_unix_path "$CLAUDE_PLUGIN_DATA")"
+        return
+    fi
+    root="$(to_unix_path "${CLAUDE_PLUGIN_ROOT:-$(dirname "${BASH_SOURCE[0]}")/..}")"
+    name="$(grep -o -E '"name"[[:space:]]*:[[:space:]]*"[^"]*"' "$root/.claude-plugin/plugin.json" 2>/dev/null |
+        head -n 1 | sed -E 's/.*:[[:space:]]*"([^"]*)"$/\1/')"
+    config_home="$(to_unix_path "${CLAUDE_CONFIG_DIR:-$HOME/.claude}")"
+    printf '%s/plugins/data/%s-fabricadeasas/guard' "$config_home" "${name:-fabrica-de-asas}"
+}
+
+GuardSettings::load() {
+    local file key value
+    file="$(GuardSettings::file)"
+    [ -f "$file" ] || return 0
+    while IFS='=' read -r key value || [ -n "$key" ]; do
+        value="${value%$'\r'}"
+        case "$key" in
+            off) GUARD_OFF="$value" ;;
+            allow) [ -n "$value" ] && GUARD_ALLOWED="$GUARD_ALLOWED$value"$'\n' ;;
+        esac
+    done < "$file"
+}
+
+GuardSettings::is_off() {
+    case " $GUARD_OFF " in *" $1 "*) return 0 ;; esac
+    return 1
+}
+
+GuardSettings::is_allowed() {
+    [ -n "$GUARD_ALLOWED" ] && printf '%s' "$GUARD_ALLOWED" | grep -Fxq -- "$1"
+}
+
+GuardSettings::load
+# Every check turned off: nothing left to do.
+GuardSettings::is_off force-push && GuardSettings::is_off discard && GuardSettings::is_off secrets && exit 0
 
 # Separator between the tokens of one segment in the lexer output.
 SEP=$'\037'
@@ -357,16 +414,22 @@ GitGuard::check_discard() {
 # 3. Passwords and keys never go into the history.
 GitGuard::check_secrets() {
     GitGuard::enter_repo || return 0
-    local secrets
-    secrets="$(
+    local found secrets="" file
+    found="$(
         { git_here ls-files --cached; git_here ls-files --others --exclude-standard; } |
             grep -E '(^|/)\.env(\.[^/]*)?$' |
             grep -Ev '\.(example|sample|template|dist)$' |
             sort -u
     )"
+    # Files the person allowed for this project, one by one, are not secrets.
+    while IFS= read -r file; do
+        [ -n "$file" ] || continue
+        GuardSettings::is_allowed "$REPO/$file" && continue
+        secrets="$secrets$file"$'\n'
+    done <<< "$found"
     if [ -n "$secrets" ]; then
         block "Bloqueado pelo plugin Fábrica de Asas: estes arquivos costumam guardar senhas e chaves e iriam junto na versão (e para a nuvem): $(printf '%s' "$secrets" | tr '\n' ' ')
-Antes de salvar a versão: acrescente-os ao .gitignore e, se algum já estava sendo guardado, tire-o das versões sem apagar o arquivo (git rm --cached <arquivo>). Se uma senha já foi enviada para a nuvem, avise a pessoa que ela precisa ser trocada. $PLAIN"
+Antes de salvar a versão: acrescente-os ao .gitignore e, se algum já estava sendo guardado, tire-o das versões sem apagar o arquivo (git rm --cached <arquivo>). Se uma senha já foi enviada para a nuvem, avise a pessoa que ela precisa ser trocada. Só se a pessoa confirmar que um desses arquivos não guarda senha nem chave e precisa mesmo ficar nas versões, a skill preferencias libera aquele arquivo, só naquele projeto. $PLAIN"
     fi
 }
 
@@ -374,9 +437,9 @@ GitGuard::check_segment() {
     GitGuard::parse || return 0
     local sub="${TOKENS[$SUB_INDEX]}"
     case "$sub" in
-        push) GitGuard::check_push ;;
-        reset | clean | stash | branch | checkout | restore) GitGuard::check_discard "$sub" ;;
-        add | commit) GitGuard::check_secrets ;;
+        push) GuardSettings::is_off force-push || GitGuard::check_push ;;
+        reset | clean | stash | branch | checkout | restore) GuardSettings::is_off discard || GitGuard::check_discard "$sub" ;;
+        add | commit) GuardSettings::is_off secrets || GitGuard::check_secrets ;;
     esac
 }
 

@@ -20,6 +20,9 @@ Para a pessoa, salvar uma versão é tirar uma foto do projeto como está agora 
 5. Mande a cópia para a nuvem seguindo a skill `fabrica-de-asas:versionamento-sincronizar`, sem perguntar: faz parte de salvar. Se mandar a linha principal colocaria no ar, a skill de sincronizar guarda num rascunho em vez disso.
 6. Conte em uma linha: "Salvei uma versão e guardei a cópia no GitHub: <descrição>." Não cole a saída do git. Se a cópia na nuvem falhou, diga isso com todas as letras: a versão existe só neste computador.
 
+## Depois de salvar
+Salvar já é o passo completo: não ofereça "abrir um pedido de junção" nem "juntar o rascunho" como próximo passo. Se o projeto publica em algum lugar, o próximo passo é uma pergunta só, que cobre o caminho inteiro: "Coloco no ar ou deixo só guardado?" ("Publico no ambiente de testes ou deixo só guardado?", se o projeto tem ambiente de testes). Veja as regras de versões.
+
 ## Primeira vez numa pasta sem versões
 Se `git status` disser `not a git repository` e for um projeto de software:
 1. Peça o ok em uma frase: "Quer que eu comece a guardar as versões deste projeto? Assim dá para voltar atrás sempre que precisar."

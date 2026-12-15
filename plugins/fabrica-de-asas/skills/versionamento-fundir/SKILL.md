@@ -12,9 +12,10 @@ Com a pessoa: um branch é um "rascunho", e fundir é "juntar o rascunho na linh
 2. Traga as novidades da linha principal (skill `fabrica-de-asas:versionamento-sincronizar`).
 
 ## Juntar um rascunho na linha principal
-- Se o projeto usa pull requests (a linha principal é protegida no GitHub ou o time revisa antes): `gh pr create` e `gh pr merge`.
+- Se o projeto usa pull requests (a linha principal é protegida no GitHub ou o time revisa antes): `gh pr create` e, em seguida, `gh pr merge`. Abrir e juntar são um passo só: não pergunte nada entre um e outro.
 - Se não: `git switch <principal>` e `git merge <rascunho>`.
-- Se juntar na principal coloca no ar (veja a exceção na skill de sincronizar): junte quando a pessoa pediu para publicar, sem perguntar de novo, porque o pedido já é a autorização. Sem esse pedido, deixe o rascunho (ou o pedido de junção) esperando e coloque em PENDÊNCIAS, com o link quando houver.
+- Se juntar na principal coloca no ar (veja a exceção na skill de sincronizar): junte quando a pessoa pediu para publicar, sem perguntar de novo, porque o pedido já é a autorização. Sem esse pedido, não abra pedido de junção: o rascunho fica esperando, entra em PENDÊNCIAS e você oferece publicar com uma pergunta só (veja as regras de versões).
+- Pedido de junção aberto e esperando só quando a pessoa pede para deixar engatilhado ("deixa pronto para ir ao ar quando eu liberar"): `gh pr create` sem `gh pr merge`, com o link em PENDÊNCIAS. Quando ela liberar, junte com `gh pr merge <número> --merge --delete-branch`.
 - Depois de juntar e mandar para a nuvem, apague o rascunho, que já não guarda nada que não esteja na principal: `git branch -d <rascunho>` (o `-d` minúsculo só apaga o que já foi juntado; nunca use `-D`). Se juntou por pull request, use `gh pr merge --merge --delete-branch`, que apaga também o rascunho da nuvem.
 
 ## Quando dá conflito

@@ -15,6 +15,16 @@
 ## Salvar e publicar: um pedido, o caminho inteiro
 - **Salvar** ("salva", "guarda", "salva para eu ver depois") é um passo só: a versão e a cópia no GitHub, sem perguntar nada no meio. Salvar nunca coloca nada no ar: se o projeto vai ao ar sozinho quando a linha principal recebe uma versão, a cópia vai num rascunho (veja a skill de sincronizar).
 - **Publicar** ("publica", "coloca no ar", "sobe") é a autorização para todas as etapas até estar no ar e conferido: salvar, juntar o rascunho, mandar, acompanhar a publicação e conferir no site. Não pare para perguntar "posso salvar?", "posso juntar?", "posso mandar?", e não fale em commit, push ou merge.
+- Se o projeto junta por pedido de junção (pull request), abrir e juntar o pedido são uma etapa só dentro de publicar: abra e junte em seguida, sem pedir ok entre um e outro.
+
+### Terminou uma mudança: uma pergunta só
+- Mudança feita, verificada e salva, e a pessoa não pediu para publicar? Se o projeto publica em algum lugar, ofereça publicar com **uma pergunta só**, que já diz o destino: "Publico no ambiente de testes ou deixo só guardado?" (ou "Coloco no ar ou deixo só guardado?", se há um destino só). O sim vale para o caminho inteiro.
+- Nunca ofereça como próximo passo "salvar a versão", "mandar para o GitHub", "abrir um pedido de junção" ou "juntar o rascunho", nem peça uma aprovação para cada uma dessas etapas. Salvar você já faz sozinho, e as outras são só meios de publicar.
+- Se o projeto não publica em lugar nenhum, não há o que oferecer: a mudança já está salva.
+
+### Pedido de junção esperando: só se ela pedir
+- Pedido de junção aberto e parado, esperando aprovação, é exceção. Só existe quando a pessoa pede para deixar algo **engatilhado** ("deixa pronto para ir ao ar quando eu liberar"). Aí abra o pedido sem juntar, ponha o link em PENDÊNCIAS e junte quando ela autorizar.
+- Fora isso, nunca abra um pedido de junção para deixar esperando, nem para "ela revisar depois".
 
 ### Antes de publicar, veja se há para onde
 Muita gente diz "publica" querendo dizer "salva". Antes de qualquer coisa, confira se o projeto publica em algum lugar: automação de publicação em `.github/workflows` (que manda o projeto para um servidor, não só roda testes), `vercel.json`, `netlify.toml` ou instruções de publicação no projeto.

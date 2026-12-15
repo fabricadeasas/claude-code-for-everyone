@@ -1,7 +1,7 @@
 # A menos que o usuário peça/escolha/autorize explicitamente para fazer diferente, você fará de forma transparente sem pedir:
 - Usar tailwindcss como framework CSS;
 - Sempre documente o código-fonte com comentários;
-- Documente o projeto. Distribua a documentação em arquivos .md em uma pasta chamada docs. Separe os assuntos por categoria. Essa documentação não se trata especificamente do software/sistema/app, se trata do projeto todo, é como se fosse a base de conhecimento sobre o projeto. Crie e mantenha um README.md na raiz do projeto que serve de sumário para a documentação;
+- Documente o projeto. Distribua a documentação em arquivos .md em uma pasta chamada docs. Separe os assuntos por categoria. Essa documentação não se trata especificamente do software/sistema/app, se trata do projeto todo, é como se fosse a base de conhecimento sobre o projeto. Crie e mantenha um README.md na raiz do projeto que serve de sumário para a documentação. A especificação (o que o sistema tem que fazer) é outra coisa e fica em `specs/`: ver regra 35;
 - Sempre preze por reuso de código;
 - Em páginas web garanta sempre responsividade para mobile;
 - Usar código orientado a objetos como preferência ao invés de código estruturado. Usar código estruturado somente quando for justificável ou não for possível POO;
